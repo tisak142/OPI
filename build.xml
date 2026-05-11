@@ -1,0 +1,650 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="WebLab3" default="build" basedir=".">
+
+    <property file="build.properties"/>
+
+    
+    <taskdef resource="net/sf/antcontrib/antcontrib.properties">
+        <classpath>
+            <pathelement location="${lib.dir}/ant-contrib-1.0b3.jar"/>
+        </classpath>
+    </taskdef>
+
+    <taskdef resource="net/sf/antcontrib/antlib.xml">
+        <classpath>
+            <pathelement location="${lib.dir}/ant-contrib-1.0b3.jar"/>
+        </classpath>
+    </taskdef>
+
+    
+
+    
+    <path id="project.classpath">
+        <fileset dir="${lib.dir}" includes="**/*.jar" erroronmissingdir="false"/>
+        <pathelement path="${classes.dir}"/>
+    </path>
+
+    
+    <path id="test.classpath">
+        <path refid="project.classpath"/>
+        <fileset dir="${lib.dir}" includes="junit*.jar" erroronmissingdir="false"/>
+        <pathelement path="${test.classes.dir}"/>
+    </path>
+
+    
+    <target name="compile" description="Compile project sources">
+        <mkdir dir="${classes.dir}"/>
+
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               includeantruntime="false"
+               release="17"
+               fork="true">
+            <classpath refid="project.classpath"/>
+            <include name="**/*.java"/>
+        </javac>
+
+        
+        <copy todir="${classes.dir}">
+            <fileset dir="${resources.dir}" includes="**/*"/>
+        </copy>
+    </target>
+
+    
+    <target name="build" depends="compile" description="Compile and package into JAR">
+        <mkdir dir="${dist.dir}"/>
+
+        
+        <manifest file="${build.dir}/MANIFEST.MF">
+            <attribute name="Manifest-Version" value="1.0"/>
+            <attribute name="Implementation-Title" value="${project.name}"/>
+            <attribute name="Implementation-Version" value="${project.version}"/>
+            <attribute name="Main-Class" value="${main.class}"/>
+        </manifest>
+
+        
+        <jar destfile="${dist.dir}/${jar.name}" basedir="${classes.dir}" manifest="${build.dir}/MANIFEST.MF">
+            <include name="**/*"/>
+        </jar>
+
+        <echo message="Build complete: ${dist.dir}/${jar.name}"/>
+    </target>
+
+    
+    <target name="clean" description="Remove compiled classes and temporary files">
+        <delete dir="${build.dir}"/>
+        <delete dir="target"/>
+        <echo message="Clean complete"/>
+    </target>
+
+    
+    <target name="test" depends="build" description="Run JUnit tests">
+        <mkdir dir="${test.classes.dir}"/>
+        <mkdir dir="${test.reports.dir}"/>
+
+        
+        <javac srcdir="${test.dir}"
+               destdir="${test.classes.dir}"
+               includeantruntime="false"
+               release="17">
+            <classpath>
+                <path refid="project.classpath"/>
+                <fileset dir="${lib.dir}" includes="junit-jupiter-*.jar,junit-platform-*.jar,opentest4j*.jar,apiguardian-api*.jar"/>
+            </classpath>
+            <include name="**/*Test.java"/>
+        </javac>
+
+        
+        <junitlauncher printsummary="true">
+            <classpath>
+                <path refid="project.classpath"/>
+                <pathelement path="${test.classes.dir}"/>
+                <fileset dir="${lib.dir}" includes="junit-jupiter-*.jar,junit-platform-*.jar,opentest4j*.jar"/>
+            </classpath>
+            <testclasses outputdir="${test.reports.dir}">
+                <fileset dir="${test.classes.dir}" includes="**/*Test.class"/>
+                <listener type="legacy-plain"/>
+                <listener type="legacy-xml"/>
+            </testclasses>
+        </junitlauncher>
+
+        <echo message="Tests complete. Reports in ${test.reports.dir}"/>
+    </target>
+
+    
+    <target name="scp" depends="build" description="Copy JAR to remote server via SCP">
+
+        
+        <fail message="SCP not configured. Set scp.server, scp.user, scp.path in build.properties">
+            <condition>
+                <or>
+                    <not><isset property="scp.server"/></not>
+                    <not><isset property="scp.user"/></not>
+                </or>
+            </condition>
+        </fail>
+
+        <taskdef name="scp" classname="org.apache.tools.ant.taskdefs.optional.ssh.Scp"
+                 classpath="${ant.home}/lib/ant-jsch.jar"/>
+
+        <echo message="Copying ${dist.dir}/${jar.name} to ${scp.user}@${scp.server}:${scp.path}"/>
+
+        <scp file="${dist.dir}/${jar.name}"
+             todir="${scp.user}@${scp.server}:${scp.path}"
+             port="${scp.port}"
+             password="${scp.password}"
+             trust="true"/>
+    </target>
+
+    
+    <target name="doc" depends="build" description="Add MD5/SHA1 to MANIFEST and generate Javadoc">
+
+        
+        <checksum file="${dist.dir}/${jar.name}" algorithm="MD5" property="jar.md5"/>
+        <checksum file="${dist.dir}/${jar.name}" algorithm="SHA-1" property="jar.sha1"/>
+
+        
+        <manifest file="${build.dir}/MANIFEST.MF" mode="update">
+            <attribute name="MD5-Digest" value="${jar.md5}"/>
+            <attribute name="SHA1-Digest" value="${jar.sha1}"/>
+        </manifest>
+
+        
+        <jar destfile="${dist.dir}/${jar.name}" basedir="${classes.dir}" manifest="${build.dir}/MANIFEST.MF" update="true"/>
+
+        
+        <mkdir dir="${doc.dir}"/>
+        <javadoc sourcepath="${src.dir}"
+                 destdir="${doc.dir}"
+                 packagenames="Beans.*"
+                 windowtitle="${project.name} API"
+                 doctitle="${project.name} ${project.version} Documentation"
+                 additionalparam="-Xdoclint:none">
+            <classpath refid="project.classpath"/>
+        </javadoc>
+
+        
+        <jar destfile="${dist.dir}/${jar.name}" update="true">
+            <fileset dir="${doc.dir}" includes="**/*"/>
+        </jar>
+
+        <echo message="Documentation added to JAR"/>
+    </target>
+
+    
+    <target name="xml" description="Validate all XML files in project">
+        <xmlvalidate failonerror="true" lenient="true">
+            <classpath>
+                <pathelement location="${lib.dir}/xercesImpl-2.12.2.jar"/>
+                <pathelement location="${lib.dir}/xml-apis-1.4.01.jar"/>
+            </classpath>
+            <fileset dir="${webapp.dir}/WEB-INF" includes="*.xml"/>
+            <attribute name="http://xml.org/sax/features/namespaces" value="true"/>
+        </xmlvalidate>
+    </target>
+
+    
+    <target name="music" depends="build" description="Play music after build">
+
+        
+        <available file="${music.file}" property="music.exists"/>
+        <fail unless="music.exists" message="Music file not found: ${music.file}"/>
+
+        <echo message="Playing: ${music.file}"/>
+
+        
+        <exec executable="cmd" osfamily="windows">
+            <arg value="/c"/>
+            <arg value="start"/>
+            <arg value=""/>
+            <arg value="${music.file}"/>
+        </exec>
+
+        
+        <exec executable="xdg-open" osfamily="unix" failonerror="false">
+            <arg value="${music.file}"/>
+        </exec>
+        <exec executable="ffplay" osfamily="unix" failonerror="false">
+            <arg value="-nodisp"/>
+            <arg value="-autoexit"/>
+            <arg value="${music.file}"/>
+        </exec>
+        <exec executable="mpv" osfamily="unix" failonerror="false">
+            <arg value="--no-video"/>
+            <arg value="${music.file}"/>
+        </exec>
+
+        
+        <exec executable="afplay" osfamily="mac">
+            <arg value="${music.file}"/>
+        </exec>
+    </target>
+
+    
+    <target name="native2ascii" description="Convert localization files to ASCII">
+        <mkdir dir="${build.dir}/locales-ascii"/>
+
+        <taskdef name="native2ascii" classname="org.apache.tools.ant.taskdefs.optional.Native2Ascii"
+                 classpath="${ant.home}/lib/ant.jar"/>
+
+        <native2ascii src="${locales.dir}"
+                      dest="${build.dir}/locales-ascii"
+                      encoding="UTF-8"
+                      includes="messages*.properties"/>
+
+        <echo message="native2ascii conversion complete"/>
+    </target>
+
+    
+    <target name="env" depends="build" description="Build and run with alternative environment">
+        <echo message="Running with ${env.java.home}"/>
+        <echo message="JVM args: ${env.jvm.args}"/>
+
+        
+        <condition property="java.exec" value="${env.java.home}/bin/java.exe" else="${env.java.home}/bin/java">
+            <os family="windows"/>
+        </condition>
+
+        <exec executable="${java.exec}" failonerror="true">
+            <arg line="${env.jvm.args}"/>
+            <arg value="-cp"/>
+            <arg value="${dist.dir}/${jar.name}"/>
+            <arg value="${main.class}"/>
+        </exec>
+    </target>
+
+    
+    <target name="check-java">
+        <exec executable="${env.java.home}/bin/java">
+            <arg value="-version"/>
+        </exec>
+    </target>
+
+    
+    <target name="report" depends="test" description="Save JUnit report, commit to git">
+
+        
+        <available file="${test.reports.dir}" property="reports.exist"/>
+        <fail unless="reports.exist" message="No test reports found. Run 'test' target first."/>
+
+        
+        <loadfile property="test.xml.content" srcfile="${test.reports.dir}/TEST-Beans.AreaCheckerBeanTest.xml"/>
+        <condition property="tests.failed">
+            <not>
+                <contains string="${test.xml.content}" substring="failures=&quot;0&quot;"/>
+            </not>
+        </condition>
+        <fail if="tests.failed" message="Tests had failures. Report not committed."/>
+
+        
+        <mkdir dir="reports"/>
+        <copy todir="reports">
+            <fileset dir="${test.reports.dir}" includes="**/*.xml"/>
+            <fileset dir="${test.reports.dir}" includes="**/*.txt"/>
+        </copy>
+
+        
+        <exec executable="git" failonerror="false">
+            <arg value="add"/>
+            <arg value="reports/"/>
+        </exec>
+
+        
+        <exec executable="git" failonerror="false" outputproperty="git.commit.output">
+            <arg value="commit"/>
+            <arg value="-m"/>
+            <arg value="Add JUnit test reports"/>
+        </exec>
+
+        <echo message="Test reports committed to git"/>
+    </target>
+
+    
+    <target name="diff" description="Check git status and commit if relevant classes changed">
+
+        
+        <exec executable="git" outputproperty="git.status" failonerror="true">
+            <arg value="status"/>
+            <arg value="--short"/>
+        </exec>
+
+        
+        <condition property="diff.has.changes">
+            <or>
+                <contains string="${git.status}" substring="AreaCheckerBean.java"/>
+                <contains string="${git.status}" substring="Point.java"/>
+                <contains string="${git.status}" substring="Main.java"/>
+            </or>
+        </condition>
+
+        <antcall target="diff-commit"/>
+    </target>
+
+    
+    <target name="diff-commit" if="diff.has.changes">
+        <exec executable="git" failonerror="true">
+            <arg value="add"/>
+            <arg value="-A"/>
+        </exec>
+
+        <exec executable="git" failonerror="true">
+            <arg value="commit"/>
+            <arg value="-m"/>
+            <arg value="Auto-commit: monitored classes changed"/>
+        </exec>
+
+        <echo message="Changes committed"/>
+    </target>
+
+    
+    <target name="alt" depends="build" description="Create alternative version with renamed classes">
+
+        
+        <delete dir="${alt.src.dir}"/>
+        <delete dir="${basedir}/build/alt-classes"/>
+        <delete dir="${basedir}/build/alt-build"/>
+
+        
+        <mkdir dir="${alt.src.dir}"/>
+
+        
+        <copy todir="${alt.src.dir}">
+            <fileset dir="${src.dir}"/>
+        </copy>
+
+        
+        <copy file="${alt.src.dir}/Beans/Point.java"
+              tofile="${alt.src.dir}/Beans/Coordinate.java"
+              overwrite="true"/>
+
+        <copy file="${alt.src.dir}/Beans/AreaCheckerBean.java"
+              tofile="${alt.src.dir}/Beans/AreaCheckerBeanAlt.java"
+              overwrite="true"/>
+
+        
+        <delete file="${alt.src.dir}/Beans/Point.java"/>
+        <delete file="${alt.src.dir}/Beans/AreaCheckerBean.java"/>
+
+        
+        <replaceregexp match="\bPoint\b" replace="Coordinate" byline="true">
+            <fileset dir="${alt.src.dir}/Beans" includes="**/*.java"/>
+        </replaceregexp>
+
+        
+        <replaceregexp match="\bAreaCheckerBean\b" replace="AreaCheckerBeanAlt" byline="true">
+            <fileset dir="${alt.src.dir}/Beans" includes="**/*.java"/>
+        </replaceregexp>
+
+        
+        <replaceregexp match="new Point\(" replace="new Coordinate(" byline="true">
+            <fileset dir="${alt.src.dir}" includes="**/*.java"/>
+        </replaceregexp>
+
+        
+        <replaceregexp match="\bAreaCheckerBean\.isHit\(" replace="AreaCheckerBeanAlt.isHit(" byline="true">
+            <fileset dir="${alt.src.dir}" includes="**/*.java"/>
+        </replaceregexp>
+
+        
+        <ant antfile="build-alt.xml" target="build">
+            <property name="src.dir" value="${alt.src.dir}"/>
+            <property name="build.dir" value="${basedir}/build/alt-build"/>
+            <property name="classes.dir" value="${basedir}/build/alt-classes"/>
+            <property name="dist.dir" value="${basedir}/build/dist"/>
+            <property name="jar.name" value="${alt.jar.name}"/>
+        </ant>
+
+        <echo message="Alternative JAR created: ${dist.dir}/${alt.jar.name}"/>
+    </target>
+
+    
+    <target name="history" description="Find last working git revision and save diff">
+
+        
+        <delete dir="${build.dir}"/>
+        <mkdir dir="${build.dir}"/>
+        <property name="history.diff.file" value="${build.dir}/history-diff.txt"/>
+
+        
+        <exec executable="git" outputproperty="git.current.branch" failonerror="false">
+            <arg value="symbolic-ref"/>
+            <arg value="--short"/>
+            <arg value="HEAD"/>
+        </exec>
+
+        
+        <exec executable="git" outputproperty="git.current.head" failonerror="true">
+            <arg value="rev-parse"/>
+            <arg value="HEAD"/>
+        </exec>
+
+        
+        <condition property="git.restore.ref" value="${git.current.branch}" else="${git.current.head}">
+            <and>
+                <isset property="git.current.branch"/>
+                <not><equals arg1="${git.current.branch}" arg2=""/></not>
+            </and>
+        </condition>
+
+        
+        <exec executable="git" output="${build.dir}/git-revs.txt" failonerror="true">
+            <arg value="rev-list"/>
+            <arg value="--all"/>
+            <arg value="--reverse"/>
+        </exec>
+
+        
+        <exec executable="sh" outputproperty="git.revs.space" failonerror="true">
+            <arg value="-c"/>
+            <arg value="git rev-list --all --reverse | tr '\n' ','"/>
+        </exec>
+
+        
+        <for param="rev" delimiter="," list="${git.revs.space}">
+            <sequential>
+                <if>
+                    <not><isset property="history.done"/></not>
+                    <then>
+                        <echo message="Trying revision @{rev}"/>
+
+                        
+                        <exec executable="git" failonerror="false">
+                            <arg value="checkout"/>
+                            <arg value="-f"/>
+                            <arg value="@{rev}"/>
+                        </exec>
+
+                        
+                        <delete file="${build.dir}/compile.ok.flag" quiet="true"/>
+                        <trycatch>
+                            <try>
+                                <delete dir="${classes.dir}"/>
+                                <mkdir dir="${classes.dir}"/>
+                                <antcall target="compile"/>
+
+                                
+                                <touch file="${build.dir}/compile.ok.flag"/>
+                            </try>
+                            <catch>
+                                <echo message="Revision @{rev} failed to compile"/>
+                            </catch>
+                        </trycatch>
+
+                        <if>
+                            <available file="${build.dir}/compile.ok.flag"/>
+                            <then>
+                                <echo message="Working revision found: @{rev}"/>
+
+                                
+                                <touch file="${build.dir}/next-rev.txt"/>
+                                <exec executable="git" output="${build.dir}/next-rev.txt" failonerror="false">
+                                    <arg value="rev-list"/>
+                                    <arg value="--ancestry-path"/>
+                                    <arg value="@{rev}..${git.current.head}"/>
+                                    <arg value="--reverse"/>
+                                    <arg value="--max-count=1"/>
+                                </exec>
+
+                                <loadfile property="next.rev" srcfile="${build.dir}/next-rev.txt">
+                                    <filterchain>
+                                        <striplinebreaks/>
+                                    </filterchain>
+                                </loadfile>
+
+                                <if>
+                                    <and>
+                                        <isset property="next.rev"/>
+                                        <not><equals arg1="${next.rev}" arg2=""/></not>
+                                    </and>
+                                    <then>
+                                        
+                                        <exec executable="git" output="${history.diff.file}" failonerror="false">
+                                            <arg value="diff"/>
+                                            <arg value="@{rev}"/>
+                                            <arg value="${next.rev}"/>
+                                        </exec>
+                                        <echo message="Diff saved to ${history.diff.file}"/>
+                                    </then>
+                                    <else>
+                                        <echo message="No next revision — @{rev} is the latest, no diff needed"/>
+                                    </else>
+                                </if>
+
+                                
+                                <exec executable="git" failonerror="false">
+                                    <arg value="checkout"/>
+                                    <arg value="${git.restore.ref}"/>
+                                </exec>
+
+                                
+                                <property name="history.done" value="true"/>
+                            </then>
+                        </if>
+                    </then>
+                </if>
+            </sequential>
+        </for>
+    </target>
+
+    
+    <target name="team" description="Get 3 previous SVN revisions, build and zip">
+
+        
+        <fail message="SVN URL not configured. Set svn.url in build.properties">
+            <condition>
+                <or>
+                    <not><isset property="svn.url"/></not>
+                    <equals arg1="${svn.url}" arg2=""/>
+                </or>
+            </condition>
+        </fail>
+
+        <mkdir dir="${build.dir}/team"/>
+
+        
+        <exec executable="svn" output="${build.dir}/svn-log.txt" failonerror="true">
+            <arg value="log"/>
+            <arg value="${svn.url}"/>
+            <arg value="--limit"/>
+            <arg value="4"/>
+        </exec>
+
+        
+        <loadfile property="team.rev.1.num" srcfile="${build.dir}/svn-log.txt">
+            <filterchain>
+                <linecontainsregexp>
+                    <regexp pattern="^r[0-9]+"/>
+                </linecontainsregexp>
+                <tokenfilter>
+                    <replaceregex pattern="^r([0-9]+).*" replace="\1"/>
+                </tokenfilter>
+                <headfilter lines="1"/>
+                <striplinebreaks/>
+            </filterchain>
+        </loadfile>
+
+        
+        <loadfile property="team.rev.2.num" srcfile="${build.dir}/svn-log.txt">
+            <filterchain>
+                <linecontainsregexp>
+                    <regexp pattern="^r[0-9]+"/>
+                </linecontainsregexp>
+                <tokenfilter>
+                    <replaceregex pattern="^r([0-9]+).*" replace="\1"/>
+                </tokenfilter>
+                <headfilter lines="2"/>
+                <tailfilter lines="1"/>
+                <striplinebreaks/>
+            </filterchain>
+        </loadfile>
+
+        
+        <loadfile property="team.rev.3.num" srcfile="${build.dir}/svn-log.txt">
+            <filterchain>
+                <linecontainsregexp>
+                    <regexp pattern="^r[0-9]+"/>
+                </linecontainsregexp>
+                <tokenfilter>
+                    <replaceregex pattern="^r([0-9]+).*" replace="\1"/>
+                </tokenfilter>
+                <headfilter lines="3"/>
+                <tailfilter lines="1"/>
+                <striplinebreaks/>
+            </filterchain>
+        </loadfile>
+
+        <echo message="Found SVN revisions: ${team.rev.1.num}, ${team.rev.2.num}, ${team.rev.3.num}"/>
+
+        
+        <antcall target="team-build-rev">
+            <param name="team.rev.num" value="${team.rev.1.num}"/>
+        </antcall>
+
+        
+        <antcall target="team-build-rev">
+            <param name="team.rev.num" value="${team.rev.2.num}"/>
+        </antcall>
+
+        
+        <antcall target="team-build-rev">
+            <param name="team.rev.num" value="${team.rev.3.num}"/>
+        </antcall>
+
+        
+        <zip destfile="${dist.dir}/team-builds.zip">
+            <fileset dir="${build.dir}/team" includes="**/*.jar"/>
+        </zip>
+
+        <echo message="Team builds packaged: ${dist.dir}/team-builds.zip"/>
+    </target>
+
+    
+    <target name="team-build-rev">
+        <echo message="Building SVN revision ${team.rev.num}..."/>
+
+        <property name="team.rev.dir" value="${build.dir}/team/rev-${team.rev.num}"/>
+
+        
+        <exec executable="svn" failonerror="false">
+            <arg value="export"/>
+            <arg value="--force"/>
+            <arg value="-r"/>
+            <arg value="${team.rev.num}"/>
+            <arg value="${svn.url}"/>
+            <arg value="${team.rev.dir}"/>
+        </exec>
+
+        
+        <ant antfile="${basedir}/build-team-rev.xml" target="build-rev" inheritAll="false">
+            <property name="rev.src.dir" value="${team.rev.dir}/src/main/java"/>
+            <property name="rev.build.dir" value="${build.dir}/team/rev-${team.rev.num}"/>
+            <property name="rev.jar.name" value="WebLab3-rev${team.rev.num}.jar"/>
+        </ant>
+
+        <echo message="Revision ${team.rev.num} built"/>
+    </target>
+
+    
+    <target name="all" depends="clean,build,test,doc,xml" description="Full build cycle"/>
+
+</project>

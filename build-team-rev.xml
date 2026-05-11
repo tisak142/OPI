@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="WebLab3-TeamRev" default="build-rev" basedir=".">
+
+    <property file="build.properties"/>
+
+    <property name="rev.src.dir"   value="${src.dir}"/>
+    <property name="rev.build.dir" value="${build.dir}"/>
+    <property name="rev.jar.name"  value="${jar.name}"/>
+
+    <property name="rev.classes.dir" value="${rev.build.dir}/classes"/>
+    <property name="rev.dist.dir"    value="${rev.build.dir}/dist"/>
+    <property name="rev.resources.dir" value="${rev.src.dir}/../resources"/>
+
+    <path id="rev.compile.classpath">
+        <fileset dir="${lib.dir}" includes="**/*.jar"/>
+    </path>
+
+    <target name="build-rev">
+        <mkdir dir="${rev.classes.dir}"/>
+        <mkdir dir="${rev.dist.dir}"/>
+
+        <copy todir="${rev.classes.dir}" failonerror="false">
+            <fileset dir="${rev.resources.dir}" erroronmissingdir="false"/>
+        </copy>
+
+        <javac srcdir="${rev.src.dir}"
+               destdir="${rev.classes.dir}"
+               source="17" target="17"
+               includeantruntime="false"
+               failonerror="false">
+            <classpath refid="rev.compile.classpath"/>
+        </javac>
+
+        <jar destfile="${rev.dist.dir}/${rev.jar.name}"
+             basedir="${rev.classes.dir}">
+            <manifest>
+                <attribute name="Main-Class" value="${main.class}"/>
+                <attribute name="Implementation-Version" value="${project.version}"/>
+            </manifest>
+        </jar>
+
+        <echo message="Built ${rev.dist.dir}/${rev.jar.name}"/>
+    </target>
+
+</project>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="WebLab3Alt" default="build" basedir=".">
+    <property file="build.properties"/>
+    <property name="src.dir" value="${alt.src.dir}"/>
+    <property name="build.dir" value="${build.dir}/alt-build"/>
+    <property name="classes.dir" value="${build.dir}/classes"/>
+    <property name="dist.dir" value="${build.dir}/dist"/>
+    <property name="jar.name" value="${alt.jar.name}"/>
+    <property name="resources.dir" value="src/main/resources"/>
+
+    <path id="project.classpath">
+        <fileset dir="${lib.dir}" includes="**/*.jar" erroronmissingdir="false"/>
+        <pathelement path="${classes.dir}"/>
+    </path>
+
+    <target name="compile">
+        <mkdir dir="${classes.dir}"/>
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               includeantruntime="false"
+               source="17"
+               target="17"
+               fork="true">
+            <classpath refid="project.classpath"/>
+            <include name="**/*.java"/>
+        </javac>
+        <copy todir="${classes.dir}">
+            <fileset dir="${resources.dir}" includes="**/*"/>
+        </copy>
+    </target>
+
+    <target name="build" depends="compile">
+        <mkdir dir="${dist.dir}"/>
+        <manifest file="${build.dir}/MANIFEST.MF">
+            <attribute name="Manifest-Version" value="1.0"/>
+            <attribute name="Implementation-Title" value="${project.name}"/>
+            <attribute name="Implementation-Version" value="${project.version}"/>
+            <attribute name="Main-Class" value="${main.class}"/>
+        </manifest>
+        <jar destfile="${dist.dir}/${jar.name}" basedir="${classes.dir}" manifest="${build.dir}/MANIFEST.MF">
+            <include name="**/*"/>
+        </jar>
+        <echo message="Alt build complete: ${dist.dir}/${jar.name}"/>
+    </target>
+</project>
